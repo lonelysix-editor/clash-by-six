@@ -1,0 +1,118 @@
+name: Void Archives Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'lib/**'
+      - 'core/**'
+      - 'plugins/**'
+      - 'pubspec.*'
+      - '.github/workflows/android-custom.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-custom-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Check signing configuration
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE KEY_ALIAS STORE_PASSWORD KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing signing secret $name"
+              exit 1
+            fi
+          done
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.1'
+          cache-dependency-path: core/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28c
+          link-to-sdk: true
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Configure signing
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import base64
+          import os
+          from pathlib import Path
+
+          def escape(value):
+              return ''.join('\\u%04x' % ord(char) for char in value)
+
+          Path('android/app/keystore.jks').write_bytes(
+              base64.b64decode(os.environ['KEYSTORE'], validate=True)
+          )
+          with Path('android/local.properties').open('a') as output:
+              output.write('\n')
+              for key, variable in [('keyAlias', 'KEY_ALIAS'),
+                                    ('storePassword', 'STORE_PASSWORD'),
+                                    ('keyPassword', 'KEY_PASSWORD')]:
+                  output.write(key + '=' + escape(os.environ[variable]) + '\n')
+          PY
+      - name: Fetch CA certificates
+        run: |
+          bundle=core/Clash.Meta/component/ca/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" https://curl.se/ca/cacert-2026-09-25.pem
+          echo "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505  $bundle" | sha256sum -c -
+      - name: Build APKs
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          printf '%s\n' '{"APP_ENV":"stable"}' > env.json
+          build_number=$(python3 -c "import re; from pathlib import Path; print(int(re.search(r'^version:.*\\+(\\d+)', Path('pubspec.yaml').read_text(), re.M)[1]) + int('$GITHUB_RUN_NUMBER'))")
+          flutter build apk --release --split-per-abi --dart-define-from-file=env.json --build-number="$build_number"
+      - name: Verify APKs
+        run: |
+          build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          for apk in build/app/outputs/flutter-apk/*-release.apk; do
+            "$build_tools/apksigner" verify --verbose --print-certs "$apk"
+            "$build_tools/aapt" dump badging "$apk" > "$apk.badging.txt"
+            grep -q "package: name='door.six'" "$apk.badging.txt"
+            grep -q "application-label:'Void Archives'" "$apk.badging.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Void-Archives-Android
+          path: |
+            build/app/outputs/flutter-apk/*-release.apk
+            build/app/outputs/flutter-apk/*.badging.txt
+          if-no-files-found: error
+      - name: Remove signing material
+        if: always()
+        run: rm -f android/app/keystore.jks android/local.properties
