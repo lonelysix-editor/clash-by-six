@@ -2,29 +2,65 @@ name: Void Archives Android
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'android/**'
-      - 'lib/**'
-      - 'core/**'
-      - 'plugins/**'
-      - 'pubspec.*'
-      - '.github/workflows/android-custom.yml'
+    inputs:
+      publish:
+        description: Publish the verified APKs to GitHub Releases
+        type: boolean
+        default: false
+  schedule:
+    - cron: '0 15 * * 0-3,5-6'
+    - cron: '0 15 * * 4'
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: android-custom-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  build:
+  sync:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.merge.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
+          fetch-depth: 0
+      - name: Merge upstream main
+        id: merge
+        run: |
+          git fetch --no-tags https://github.com/chen08209/FlClash.git refs/heads/main
+          if ! git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git merge --no-ff --no-commit FETCH_HEAD || git rev-parse --verify MERGE_HEAD
+            git restore --source=HEAD --staged --worktree -- .github/workflows
+            git rm -f --ignore-unmatch -- README.md README_zh_CN.md
+            if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
+              git diff --name-only --diff-filter=U
+              echo '::error::Upstream merge needs manual conflict resolution'
+              exit 1
+            fi
+            git commit -m 'chore: sync upstream FlClash'
+            git push origin HEAD:refs/heads/main
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: sync
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 15 * * 4'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+          persist-credentials: false
           submodules: recursive
       - name: Check signing configuration
         env:
@@ -116,3 +152,17 @@ jobs:
       - name: Remove signing material
         if: always()
         run: rm -f android/app/keystore.jks android/local.properties
+      - name: Publish GitHub Release
+        if: success() && (github.event_name == 'schedule' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_SHA: ${{ needs.sync.outputs.sha }}
+        run: |
+          tag="void-archives-android-$GITHUB_RUN_NUMBER-${BUILD_SHA:0:12}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" --clobber build/app/outputs/flutter-apk/*-release.apk
+          else
+            gh release create "$tag" build/app/outputs/flutter-apk/*-release.apk \
+              --target "$BUILD_SHA" --title "Void Archives Android #$GITHUB_RUN_NUMBER" \
+              --notes "Signed Android APKs built from $BUILD_SHA."
+          fi
