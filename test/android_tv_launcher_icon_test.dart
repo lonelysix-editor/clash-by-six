@@ -41,7 +41,7 @@ void main() {
     }
   });
 
-  test('TV adaptive launcher icon stays centered in the safe zone', () {
+  test('TV adaptive launcher artwork fills its bounds', () {
     final adaptiveIcon = File(
       'android/app/src/main/res/'
       'mipmap-television-anydpi-v26/ic_launcher.xml',
@@ -64,6 +64,6 @@ void main() {
       '@drawable/void_archives_icon',
     );
     final inset = _androidAttribute(foreground, 'inset', 'inset');
-    expect(inset, '29%');
+    expect(inset, '0%');
   });
 }

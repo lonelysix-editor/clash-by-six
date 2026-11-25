@@ -62,6 +62,21 @@ jobs:
           ref: ${{ needs.sync.outputs.sha }}
           persist-credentials: false
           submodules: recursive
+      - name: Verify platform channel contract
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          dart = Path('lib/common/constant.dart').read_text()
+          native = Path('android/common/src/main/java/com/follow/clash/common/Components.kt').read_text()
+          dart_prefix = re.search(r"const packageName = '([^']+)'", dart)[1]
+          native_prefix = re.search(r'const val PACKAGE_NAME = "([^"]+)"', native)[1]
+          assert dart_prefix == native_prefix, (dart_prefix, native_prefix)
+          for suffix in ('app', 'battery', 'link', 'service', 'tile', 'wifi_ssid', 'core'):
+              dart_sources = list(Path('lib/plugins').glob('*.dart')) + [Path('lib/common/link.dart')]
+              assert any('$packageName/' + suffix in p.read_text() for p in dart_sources), suffix
+          PY
       - name: Check signing configuration
         env:
           KEYSTORE: ${{ secrets.KEYSTORE }}
