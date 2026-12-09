@@ -1,4 +1,4 @@
-name: Void Archives Android
+name: Cocoon Android
 
 on:
   workflow_dispatch:
@@ -155,11 +155,11 @@ jobs:
             "$build_tools/apksigner" verify --verbose --print-certs "$apk"
             "$build_tools/aapt" dump badging "$apk" > "$apk.badging.txt"
             grep -q "package: name='door.six'" "$apk.badging.txt"
-            grep -q "application-label:'Void Archives'" "$apk.badging.txt"
+            grep -q "application-label:'Cocoon'" "$apk.badging.txt"
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: Void-Archives-Android
+          name: Cocoon-Android
           path: |
             build/app/outputs/flutter-apk/*-release.apk
             build/app/outputs/flutter-apk/*.badging.txt
@@ -173,11 +173,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_SHA: ${{ needs.sync.outputs.sha }}
         run: |
-          tag="void-archives-android-$GITHUB_RUN_NUMBER-${BUILD_SHA:0:12}"
+          tag="cocoon-android-$GITHUB_RUN_NUMBER-${BUILD_SHA:0:12}"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" --clobber build/app/outputs/flutter-apk/*-release.apk
           else
             gh release create "$tag" build/app/outputs/flutter-apk/*-release.apk \
-              --target "$BUILD_SHA" --title "Void Archives Android #$GITHUB_RUN_NUMBER" \
+              --target "$BUILD_SHA" --title "Cocoon Android #$GITHUB_RUN_NUMBER" \
               --notes "Signed Android APKs built from $BUILD_SHA."
           fi

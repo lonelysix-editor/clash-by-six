@@ -25,7 +25,7 @@ void main() {
     for (final MapEntry(key: density, value: size) in expectedSizes.entries) {
       final file = File(
         'android/app/src/main/res/'
-        'mipmap-television-$density/ic_launcher.webp',
+        'mipmap-television-$density/ic_launcher.png',
       );
       expect(file.existsSync(), isTrue, reason: 'missing ${file.path}');
 
@@ -61,7 +61,7 @@ void main() {
     ).readAsStringSync();
     expect(
       _androidAttribute(foreground, 'inset', 'drawable'),
-      '@drawable/void_archives_icon',
+      '@drawable/cocoon_icon',
     );
     final inset = _androidAttribute(foreground, 'inset', 'inset');
     expect(inset, '0%');

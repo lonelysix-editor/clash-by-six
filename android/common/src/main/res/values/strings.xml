@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Void Archives</string>
-    <string name="service_channel_name">Void Archives Service</string>
+    <string name="app_name">Cocoon</string>
+    <string name="service_channel_name">Cocoon Service</string>
 </resources>

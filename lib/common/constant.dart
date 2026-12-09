@@ -10,6 +10,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter/widgets.dart';
 
 const appName = 'Void Archives';
+String get appDisplayName => Platform.isAndroid ? 'Cocoon' : appName;
 const appHelperService = 'FlClashHelperService';
 const coreManifestName = 'manifest.json';
 const browserUa =
