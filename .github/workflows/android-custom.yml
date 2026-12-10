@@ -25,6 +25,7 @@ jobs:
       contents: write
     outputs:
       sha: ${{ steps.merge.outputs.sha }}
+      build_weekly: ${{ steps.weekly.outputs.build_weekly }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,6 +35,7 @@ jobs:
         id: merge
         run: |
           git fetch --no-tags https://github.com/chen08209/FlClash.git refs/heads/main
+          echo "upstream_sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
           if ! git merge-base --is-ancestor FETCH_HEAD HEAD; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -50,9 +52,25 @@ jobs:
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Check upstream stable version for weekly build
+        id: weekly
+        if: github.event.schedule == '0 15 * * 4'
+        env:
+          upstream_sha: ${{ steps.merge.outputs.upstream_sha }}
+        run: |
+          git fetch --no-tags https://github.com/chen08209/FlClash.git 'refs/tags/v*:refs/tags/upstream/v*'
+          stable=$(git tag --merged "$upstream_sha" --list 'upstream/v*' --sort=-version:refname |
+            grep -E '^upstream/v[0-9]+\.[0-9]+\.[0-9]+$' | sed -n '1p')
+          test -n "$stable"
+          published=$(git tag --contains "$stable" --list 'cocoon-android-*' 'void-archives-android-*')
+          if [[ -z "$published" ]]; then
+            echo "build_weekly=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Upstream stable: ${stable#upstream/}. Android release tags containing it: ${published:-none}."
+
   build:
     needs: sync
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 15 * * 4'
+    if: github.event_name == 'workflow_dispatch' || needs.sync.outputs.build_weekly == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
