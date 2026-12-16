@@ -34,7 +34,7 @@ jobs:
       - name: Merge upstream main
         id: merge
         run: |
-          git fetch --no-tags https://github.com/chen08209/FlClash.git refs/heads/main
+          git fetch --no-tags https://github.com/concord-net/FlClash.git refs/heads/main
           echo "upstream_sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
           if ! git merge-base --is-ancestor FETCH_HEAD HEAD; then
             git config user.name 'github-actions[bot]'
@@ -42,6 +42,10 @@ jobs:
             git merge --no-ff --no-commit FETCH_HEAD || git rev-parse --verify MERGE_HEAD
             git restore --source=HEAD --staged --worktree -- .github/workflows
             git rm -f --ignore-unmatch -- README.md README_zh_CN.md
+            git restore --source=HEAD --staged --worktree -- \
+              android/app/src/main/ic_launcher-playstore.png \
+              ':(glob)android/app/src/main/res/*/ic_launcher*' \
+              test/android_tv_launcher_icon_test.dart
             if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
               git diff --name-only --diff-filter=U
               echo '::error::Upstream merge needs manual conflict resolution'
@@ -58,7 +62,7 @@ jobs:
         env:
           upstream_sha: ${{ steps.merge.outputs.upstream_sha }}
         run: |
-          git fetch --no-tags https://github.com/chen08209/FlClash.git 'refs/tags/v*:refs/tags/upstream/v*'
+          git fetch --no-tags https://github.com/concord-net/FlClash.git 'refs/tags/v*:refs/tags/upstream/v*'
           stable=$(git tag --merged "$upstream_sha" --list 'upstream/v*' --sort=-version:refname |
             grep -E '^upstream/v[0-9]+\.[0-9]+\.[0-9]+$' | sed -n '1p')
           test -n "$stable"
@@ -91,7 +95,7 @@ jobs:
           dart_prefix = re.search(r"const packageName = '([^']+)'", dart)[1]
           native_prefix = re.search(r'const val PACKAGE_NAME = "([^"]+)"', native)[1]
           assert dart_prefix == native_prefix, (dart_prefix, native_prefix)
-          for suffix in ('app', 'battery', 'link', 'service', 'tile', 'wifi_ssid', 'core'):
+          for suffix in ('app', 'battery', 'link', 'service', 'wifi_ssid'):
               dart_sources = list(Path('lib/plugins').glob('*.dart')) + [Path('lib/common/link.dart')]
               assert any('$packageName/' + suffix in p.read_text() for p in dart_sources), suffix
           PY
@@ -114,12 +118,12 @@ jobs:
           java-version: '17'
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.27.1'
-          cache-dependency-path: core/go.sum
+          go-version: '1.27.3'
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.50.0'
+          flutter-version: '3.50.2'
           cache: true
       - uses: nttld/setup-ndk@v1
         id: ndk
@@ -156,7 +160,7 @@ jobs:
           PY
       - name: Fetch CA certificates
         run: |
-          bundle=core/Clash.Meta/component/ca/ca-certificates.crt
+          bundle=concord/assets/ca-certificates.crt
           curl -fsSL --retry 3 -o "$bundle" https://curl.se/ca/cacert-2026-09-25.pem
           echo "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505  $bundle" | sha256sum -c -
       - name: Build APKs
