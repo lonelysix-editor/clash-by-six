@@ -39,18 +39,9 @@ jobs:
           if ! git merge-base --is-ancestor FETCH_HEAD HEAD; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git show HEAD:.github/scripts/sync-cocoon.py > "$RUNNER_TEMP/sync-cocoon.py"
             git merge --no-ff --no-commit FETCH_HEAD || git rev-parse --verify MERGE_HEAD
-            git restore --source=HEAD --staged --worktree -- .github/workflows
-            git rm -f --ignore-unmatch -- README.md README_zh_CN.md
-            git restore --source=HEAD --staged --worktree -- \
-              android/app/src/main/ic_launcher-playstore.png \
-              ':(glob)android/app/src/main/res/*/ic_launcher*' \
-              test/android_tv_launcher_icon_test.dart
-            if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
-              git diff --name-only --diff-filter=U
-              echo '::error::Upstream merge needs manual conflict resolution'
-              exit 1
-            fi
+            python3 -I "$RUNNER_TEMP/sync-cocoon.py"
             git commit -m 'chore: sync upstream FlClash'
             git push origin HEAD:refs/heads/main
           fi
