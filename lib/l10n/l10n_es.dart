@@ -3994,6 +3994,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get usedShort => 'usado';
 
   @override
+  String get proxyGroupsShort => 'Grupos';
+
+  @override
   String profileUpdatedAt(Object time) {
     return 'Actualizado $time';
   }
@@ -4827,6 +4830,13 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get updateInstallFailed =>
       'No se pudo instalar la actualización. Puedes descargarla desde la página de la versión.';
+
+  @override
+  String get updateInstallPermissionRequired => 'Se necesita un permiso';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'FlClash aún no tiene permiso para instalar aplicaciones, así que Android bloquearía esta actualización. Activa «Instalar aplicaciones desconocidas» para FlClash en los ajustes del sistema y vuelve para instalar la actualización.';
 
   @override
   String get updateNotVerified =>
