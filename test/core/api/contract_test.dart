@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fl_clash/common/recipe.dart';
 import 'package:fl_clash/core/api/core_api.dart';
 import 'package:fl_clash/core/api/dto.dart';
 import 'package:fl_clash/core/api/rpc_core_api.dart';
@@ -11,10 +12,13 @@ import 'schema_core.dart';
 /// Methods of the schema this app never calls: the Kotlin service owns the
 /// first three, the next four serve the views of a dashboard on the external
 /// controller, the app follows `proxy.watch` rather than ask for
-/// `proxy.groups`, a config is checked by `config.read` and then by applying
-/// it, and rule sets load from their source, so none is compiled.
+/// `proxy.groups`, a config is checked by `profile.preview` and then by
+/// applying it, rule sets load from their source, so none is compiled, and an exit node
+/// changes with the apply that carries it.
 const _notCalledByDart = {
   'config.validate',
+  'config.compose',
+  'profile.inspect',
   'core.setPressure',
   'tun.start',
   'tun.stop',
@@ -25,6 +29,7 @@ const _notCalledByDart = {
   'proxy.states',
   'proxy.groups',
   'ruleSet.compile',
+  'mesh.setExitNode',
 };
 
 /// Listed by a Core older than its removal and by none after it.
@@ -60,15 +65,17 @@ final Map<String, _Call> _calls = {
   'engine.start': (api) => api.startEngine(),
   'mesh.status': (api) => api.tailnetStatus(),
   'mesh.watch': (api) => _first(api.watchTailnet()),
-  'mesh.setExitNode': (api) => api.setExitNode('router'),
   'mesh.logout': (api) => api.logoutTailnet(),
   'mesh.login': (api) => api.loginTailnet(),
   'mesh.ping': (api) =>
       api.pingPeer('100.64.0.1', timeout: const Duration(seconds: 5)),
   'engine.stop': (api) => api.stopEngine(),
   'config.apply': (api) => api.applyConfig(
-    profilePath: '/profile.yaml',
-    overlay: const {'rules': <Object?>[]},
+    profile: ComposeProfile(
+      const Recipe(source: '/profile.yaml', inbounds: false).withPatch([
+        const PatchEntry.prepend(['rules'], ['MATCH,DIRECT']),
+      ], hostEffects: false),
+    ),
     selection: const {'g': 'p'},
     options: const CoreOptionsArg(
       testUrl: 'http://t',
@@ -76,14 +83,18 @@ final Map<String, _Call> _calls = {
       delayTestTimeout: 3000,
       mitmCapture: true,
     ),
-    host: const {
-      'externalController': '127.0.0.1:9090',
-      'secret': 's',
-      'externalControllerCors': {
-        'allowOrigins': ['*'],
-        'allowPrivateNetwork': true,
-      },
-      'hostCredential': 'h:s',
+    host: const HostSettings(
+      externalController: '127.0.0.1:9090',
+      secret: 's',
+      externalControllerCors: ControllerCorsArg(
+        allowOrigins: ['*'],
+        allowPrivateNetwork: true,
+      ),
+      hostCredential: 'h:s',
+    ),
+    tailscaleInbound: const {
+      'tcp': [22],
+      'udp': [53],
     },
   ),
   'config.patch': (api) => api.patchConfig(
@@ -115,10 +126,13 @@ final Map<String, _Call> _calls = {
   ),
   'config.general': (api) => api.general(),
   'config.decrypt': (api) => api.decryptConfig('/p.yaml', 'key'),
-  'config.read': (api) => api.readConfig('/p.yaml'),
-  'profile.inspect': (api) => api.inspectProfile('/p.yaml'),
-  'profile.outbounds': (api) => api.profileOutbounds('/p.yaml'),
-  'profile.build': (api) => api.buildProfile('/p.yaml', const {'rules': []}),
+  'profile.preview': (api) async {
+    await api.previewProfile(const Recipe(source: '/p.yaml'));
+    return api.previewProfile(
+      const Recipe(source: '/p.yaml', script: '/s.js'),
+      document: true,
+    );
+  },
   'profile.clearEffect': (api) => api.clearEffect(1),
   'proxy.watch': (api) async =>
       (await api.watchProxies().first.timeout(const Duration(seconds: 2))

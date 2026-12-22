@@ -18,6 +18,7 @@ OWNED = [
     ".github/workflows",
     SCRIPT,
     ".github/README.md",
+    "android/service/src/main/res/drawable/ic_service.xml",
     "assets/images/cocoon.png",
     "assets/images/icon.png",
     f"{APP}/ic_launcher-playstore.png",
@@ -34,7 +35,14 @@ RULES = {
     "lib/common/constant.dart": [
         r"(?m)^const appName = '[^'\n]*';(?:\nString get appDisplayName => Platform\.isAndroid \? '[^'\n]*' : appName;)?$",
     ],
-    "lib/application.dart": [TITLE],
+    "lib/application.dart": [],
+    "lib/common/app_localizations.dart": [
+        r"developerAppTitle\((app(?:Display)?Name)\)",
+        r"(?m)^ +: (app(?:Display)?Name);$",
+    ],
+    f"{APP}/res/values/colors.xml": [
+        r'<color name="shortcut_background">[^<]*</color>',
+    ],
     "lib/pages/error.dart": [TITLE],
     "lib/views/about.dart": [
         r"(?m)^ +app(?:Display)?Name,$",
@@ -103,6 +111,8 @@ def resolve(path, conflicts):
         text = file.read_bytes().decode()
     merged = branded(path, original, text)
     if path == "lib/common/constant.dart" and merged.count("String get appDisplayName") != 1:
+        raise Review
+    if path == "lib/application.dart" and "title: appTitle(" not in merged:
         raise Review
     if path in conflicts or merged != text:
         file.write_bytes(merged.encode())
